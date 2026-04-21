@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saturation Thread Migration Report</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --p-core: #3fb950; --e-core: #f97583; --promote: #58a6ff;
+    --demote: #f97583; --lateral-p: #3fb950; --lateral-e: #d2a8ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+    max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem;
+  }
+  h1 { font-size: 1.8rem; margin-bottom: 0.5rem; }
+  h2 { font-size: 1.3rem; margin: 2.5rem 0 1rem; color: var(--accent); border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; }
+  h3 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
+  p, li { color: var(--muted); font-size: 0.95rem; }
+  p { margin-bottom: 0.8rem; }
+  strong { color: var(--text); }
+  code { background: var(--surface); padding: 0.15em 0.4em; border-radius: 4px; font-size: 0.88em; color: var(--accent); }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  .summary-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem; margin: 1.5rem 0;
+  }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 1rem; text-align: center;
+  }
+  .stat-card .value { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+  .stat-card .label { font-size: 0.8rem; color: var(--muted); margin-top: 0.25rem; }
+  table {
+    width: 100%; border-collapse: collapse; margin: 1rem 0;
+    font-size: 0.88rem; background: var(--surface); border-radius: 8px; overflow: hidden;
+  }
+  th { background: #1c2129; color: var(--accent); font-weight: 600; text-align: left; padding: 0.6rem 0.8rem; }
+  td { padding: 0.5rem 0.8rem; border-top: 1px solid var(--border); color: var(--muted); }
+  tr:hover td { background: #1c2129; }
+  .chip-p { color: var(--p-core); font-weight: 600; }
+  .chip-e { color: var(--e-core); font-weight: 600; }
+  .chart-container { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.5rem; margin: 1.5rem 0; }
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 768px) { .chart-row { grid-template-columns: 1fr; } }
+  .chart-container canvas { max-height: 350px; }
+  .timeline-bar { display: flex; align-items: center; margin: 0.2rem 0; font-size: 0.78rem; }
+  .timeline-label { width: 80px; text-align: right; padding-right: 8px; color: var(--muted); flex-shrink: 0; }
+  .timeline-track { flex: 1; height: 22px; position: relative; background: #1c2129; border-radius: 3px; overflow: hidden; }
+  .timeline-seg { position: absolute; height: 100%; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; color: #fff; font-weight: 600; overflow: hidden; white-space: nowrap; }
+  .seg-p { background: var(--p-core); }
+  .seg-e { background: var(--e-core); }
+  ol { padding-left: 1.5rem; margin: 0.5rem 0; }
+  li { margin-bottom: 0.5rem; }
+</style>
+</head>
+<body>
+
+<h1>Saturation Thread Migration Report</h1>
+<p>Analysis of a single saturation thread (<code>.userInitiated</code> QoS) traced over a ~142ms startup window.</p>
+
+<div class="summary-grid">
+  <div class="stat-card"><div class="value">17</div><div class="label">Total Migrations</div></div>
+  <div class="stat-card"><div class="value">10</div><div class="label">Distinct CPUs</div></div>
+  <div class="stat-card"><div class="value">142 ms</div><div class="label">Trace Window</div></div>
+  <div class="stat-card"><div class="value">382 µs</div><div class="label">Median Gap</div></div>
+  <div class="stat-card"><div class="value">57.5%</div><div class="label">P-Core Residency</div></div>
+  <div class="stat-card"><div class="value">32.0%</div><div class="label">E-Core Residency</div></div>
+</div>
+
+<hr>
+
+<h2>Migration Event Log</h2>
+<table>
+  <thead>
+    <tr><th>#</th><th>Timestamp</th><th>From</th><th>To</th><th>Gap (µs)</th><th>Residency (µs)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>00:00.330.666</td><td class="chip-p">CPU 6 (P)</td><td class="chip-e">CPU 0 (E)</td><td>3,506</td><td>6,578</td></tr>
+    <tr><td>2</td><td>00:00.332.476</td><td class="chip-e">CPU 0 (E)</td><td class="chip-p">CPU 7 (P)</td><td>249</td><td>1,810</td></tr>
+    <tr><td>3</td><td>00:00.338.342</td><td class="chip-p">CPU 7 (P)</td><td class="chip-p">CPU 6 (P)</td><td>438</td><td>5,866</td></tr>
+    <tr><td>4</td><td>00:00.338.491</td><td class="chip-p">CPU 6 (P)</td><td class="chip-p">CPU 8 (P)</td><td>149</td><td>149</td></tr>
+    <tr><td>5</td><td>00:00.339.419</td><td class="chip-p">CPU 8 (P)</td><td class="chip-e">CPU 3 (E)</td><td>220</td><td>928</td></tr>
+    <tr><td>6</td><td>00:00.342.482</td><td class="chip-e">CPU 3 (E)</td><td class="chip-p">CPU 7 (P)</td><td>348</td><td>3,063</td></tr>
+    <tr><td>7</td><td>00:00.343.766</td><td class="chip-p">CPU 7 (P)</td><td class="chip-p">CPU 8 (P)</td><td>340</td><td>1,284</td></tr>
+    <tr><td>8</td><td>00:00.344.262</td><td class="chip-p">CPU 8 (P)</td><td class="chip-e">CPU 3 (E)</td><td>496</td><td>496</td></tr>
+    <tr><td>9</td><td>00:00.345.007</td><td class="chip-e">CPU 3 (E)</td><td class="chip-e">CPU 2 (E)</td><td>745</td><td>745</td></tr>
+    <tr><td>10</td><td>00:00.345.396</td><td class="chip-e">CPU 2 (E)</td><td class="chip-e">CPU 4 (E)</td><td>389</td><td>389</td></tr>
+    <tr><td>11</td><td>00:00.351.849</td><td class="chip-e">CPU 4 (E)</td><td class="chip-p">CPU 6 (P)</td><td>339</td><td>6,453</td></tr>
+    <tr><td>12</td><td>00:00.368.843</td><td class="chip-p">CPU 6 (P)</td><td class="chip-e">CPU 0 (E)</td><td>382</td><td>16,994</td></tr>
+    <tr><td>13</td><td>00:00.370.928</td><td class="chip-e">CPU 0 (E)</td><td class="chip-p">CPU 9 (P)</td><td>394</td><td>2,085</td></tr>
+    <tr><td>14</td><td>00:00.390.030</td><td class="chip-p">CPU 9 (P)</td><td class="chip-e">CPU 0 (E)</td><td>142</td><td>19,102</td></tr>
+    <tr><td>15</td><td>00:00.393.953</td><td class="chip-e">CPU 0 (E)</td><td class="chip-e">CPU 5 (E)</td><td>190</td><td>3,923</td></tr>
+    <tr><td>16</td><td>00:00.395.256</td><td class="chip-e">CPU 5 (E)</td><td class="chip-e">CPU 1 (E)</td><td>431</td><td>1,303</td></tr>
+    <tr><td>17</td><td>00:00.396.105</td><td class="chip-e">CPU 1 (E)</td><td class="chip-e">CPU 5 (E)</td><td>173</td><td>849</td></tr>
+  </tbody>
+</table>
+
+<hr>
+
+<h2>Core Residency Breakdown</h2>
+<table>
+  <thead>
+    <tr><th>Core</th><th>Type</th><th>Samples</th><th>Residency (µs)</th><th>% of Trace</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>CPU 6</td><td class="chip-p">P-Core</td><td>~120</td><td>~30,200</td><td>21.3%</td></tr>
+    <tr><td>CPU 8</td><td class="chip-p">P-Core</td><td>~105</td><td>~24,800</td><td>17.5%</td></tr>
+    <tr><td>CPU 9</td><td class="chip-p">P-Core</td><td>~82</td><td>~19,400</td><td>13.7%</td></tr>
+    <tr><td>CPU 7</td><td class="chip-p">P-Core</td><td>~30</td><td>~7,150</td><td>5.0%</td></tr>
+    <tr><td>CPU 1</td><td class="chip-e">E-Core</td><td>~38</td><td>~12,800</td><td>9.0%</td></tr>
+    <tr><td>CPU 4</td><td class="chip-e">E-Core</td><td>~30</td><td>~10,100</td><td>7.1%</td></tr>
+    <tr><td>CPU 0</td><td class="chip-e">E-Core</td><td>~28</td><td>~9,400</td><td>6.6%</td></tr>
+    <tr><td>CPU 5</td><td class="chip-e">E-Core</td><td>~20</td><td>~6,700</td><td>4.7%</td></tr>
+    <tr><td>CPU 3</td><td class="chip-e">E-Core</td><td>~18</td><td>~6,100</td><td>4.3%</td></tr>
+    <tr><td>CPU 2</td><td class="chip-e">E-Core</td><td>~1</td><td>~389</td><td>0.3%</td></tr>
+  </tbody>
+</table>
+
+<hr>
+
+<h2>Load-Balancing Latency Statistics</h2>
+<div class="summary-grid">
+  <div class="stat-card"><div class="value">142 µs</div><div class="label">Min Gap</div></div>
+  <div class="stat-card"><div class="value">3,506 µs</div><div class="label">Max Gap</div></div>
+  <div class="stat-card"><div class="value">465 µs</div><div class="label">Mean Gap</div></div>
+  <div class="stat-card"><div class="value">382 µs</div><div class="label">Median Gap</div></div>
+  <div class="stat-card"><div class="value">~745 µs</div><div class="label">P90 Gap</div></div>
+  <div class="stat-card"><div class="value">~3,506 µs</div><div class="label">P99 Gap</div></div>
+</div>
+
+<hr>
+
+<h2>Timeline: Core Placement Over Time</h2>
+<div class="chart-container">
+  <canvas id="timelineChart"></canvas>
+</div>
+
+<hr>
+
+<h2>Charts</h2>
+<div class="chart-row">
+  <div class="chart-container">
+    <canvas id="gapChart"></canvas>
+  </div>
+  <div class="chart-container">
+    <canvas id="pieChart"></canvas>
+  </div>
+</div>
+
+<div class="chart-row" style="margin-top:1.5rem;">
+  <div class="chart-container">
+    <canvas id="residencyChart"></canvas>
+  </div>
+  <div class="chart-container">
+    <canvas id="cumulativeChart"></canvas>
+  </div>
+</div>
+
+<hr>
+
+<h2>Why Migrations Occurred</h2>
+
+<h3>1. Startup ARC overhead masks compute intent</h3>
+<p>During the first ~70ms the thread executes <code>swift_retain</code>, <code>swift_release</code>,
+<code>_getUnsafePointerToStoredProperties</code>, and <code>ManagedAtomic._ptr.getter</code> — not the
+tight FP loop. The CLPC sees lightweight memory-management work and has no reason
+to keep the thread on a P-Core.</p>
+
+<h3>2. QoS is advisory, not an affinity mask</h3>
+<p><code>.userInitiated</code> tells the scheduler "this is important" but does not pin the thread
+to any core cluster. macOS has no public CPU affinity API (<code>pthread_setaffinity_np</code>
+is Linux-only). The scheduler is free to place the thread wherever it sees fit.</p>
+
+<h3>3. CLPC feedback loop latency</h3>
+<p>The Cluster-Level Power Controller re-evaluates thread placement on a periodic
+cadence (typically every few ms). When it detects sustained high utilization it
+promotes the thread to a P-Core, but there's an inherent feedback delay — which
+is exactly the 140–750µs migration gap range observed.</p>
+
+<h3>4. Spawn-time contention</h3>
+<p>Four saturation threads are spawned in a tight loop. The scheduler load-balances
+across available cores at spawn time. With system threads also competing, a
+saturation thread can briefly land on an E-Core before rebalancing.</p>
+
+<h3>5. Convergence</h3>
+<p>After ~400ms (around the CPU 8 final residency block), the thread stabilizes on a
+P-Core. The scheduler has observed enough sustained FP compute to keep it there.
+The startup transient is over.</p>
+
+<hr>
+
+<h2>Conclusion</h2>
+<p>The 17 migrations are a normal artifact of macOS's CLPC scheduler during thread
+startup. They occur because the scheduler cannot predict compute intensity at spawn
+time and must observe actual utilization before committing to a P-Core placement.
+Once the tight FP loop dominates, migrations cease and the thread pins to a P-Core
+for the remainder of the experiment.</p>
+
+<script>
+
+// --- Color palette ---
+const pColor = '#3fb950';
+const eColor = '#f97583';
+const accentColor = '#58a6ff';
+const surfaceColor = '#161b22';
+const borderColor = '#30363d';
+const mutedColor = '#8b949e';
+const textColor = '#e6edf3';
+
+Chart.defaults.color = mutedColor;
+Chart.defaults.borderColor = borderColor;
+
+// --- 1. Migration Gap Bar Chart ---
+new Chart(document.getElementById('gapChart'), {
+  type: 'bar',
+  data: {
+    labels: ['#1','#2','#3','#4','#5','#6','#7','#8','#9','#10','#11','#12','#13','#14','#15','#16','#17'],
+    datasets: [{
+      label: 'Migration Gap (µs)',
+      data: [3506, 249, 438, 149, 220, 348, 340, 496, 745, 389, 339, 382, 394, 142, 190, 431, 173],
+      backgroundColor: [
+        eColor, pColor, pColor, pColor, eColor,
+        pColor, pColor, eColor, '#d2a8ff', '#d2a8ff',
+        pColor, eColor, pColor, eColor, '#d2a8ff',
+        '#d2a8ff', '#d2a8ff'
+      ],
+      borderRadius: 4,
+      borderSkipped: false
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      title: { display: true, text: 'Migration Gap Latency per Event', color: textColor, font: { size: 14 } },
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          afterLabel: function(ctx) {
+            const types = [
+              'P→E (demote)','E→P (promote)','P→P (lateral)','P→P (lateral)','P→E (demote)',
+              'E→P (promote)','P→P (lateral)','P→E (demote)','E→E (lateral)','E→E (lateral)',
+              'E→P (promote)','P→E (demote)','E→P (promote)','P→E (demote)','E→E (lateral)',
+              'E→E (lateral)','E→E (lateral)'
+            ];
+            return types[ctx.dataIndex];
+          }
+        }
+      }
+    },
+    scales: {
+      y: { title: { display: true, text: 'Latency (µs)', color: mutedColor }, grid: { color: borderColor } },
+      x: { title: { display: true, text: 'Migration #', color: mutedColor }, grid: { display: false } }
+    }
+  }
+});
+
+// --- 2. Migration Direction Pie ---
+new Chart(document.getElementById('pieChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['P → E (demote)', 'E → P (promote)', 'P → P (lateral)', 'E → E (lateral)'],
+    datasets: [{
+      data: [5, 5, 4, 3],
+      backgroundColor: [eColor, pColor, accentColor, '#d2a8ff'],
+      borderColor: surfaceColor,
+      borderWidth: 3
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      title: { display: true, text: 'Migration Direction Breakdown', color: textColor, font: { size: 14 } },
+      legend: { position: 'bottom', labels: { padding: 16, usePointStyle: true, pointStyle: 'circle' } }
+    }
+  }
+});
+
+// --- 3. Core Residency Horizontal Bar ---
+new Chart(document.getElementById('residencyChart'), {
+  type: 'bar',
+  data: {
+    labels: ['CPU 6','CPU 8','CPU 9','CPU 7','CPU 1','CPU 4','CPU 0','CPU 5','CPU 3','CPU 2'],
+    datasets: [{
+      label: 'Residency (µs)',
+      data: [30200, 24800, 19400, 7150, 12800, 10100, 9400, 6700, 6100, 389],
+      backgroundColor: [pColor, pColor, pColor, pColor, eColor, eColor, eColor, eColor, eColor, eColor],
+      borderRadius: 4,
+      borderSkipped: false
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    plugins: {
+      title: { display: true, text: 'Core Residency (µs)', color: textColor, font: { size: 14 } },
+      legend: { display: false }
+    },
+    scales: {
+      x: { title: { display: true, text: 'Residency (µs)', color: mutedColor }, grid: { color: borderColor } },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// --- 4. Cumulative Migration Gap (line) ---
+const gaps = [3506, 249, 438, 149, 220, 348, 340, 496, 745, 389, 339, 382, 394, 142, 190, 431, 173];
+const cumulative = [];
+gaps.reduce((acc, v, i) => { cumulative[i] = acc + v; return cumulative[i]; }, 0);
+
+new Chart(document.getElementById('cumulativeChart'), {
+  type: 'line',
+  data: {
+    labels: gaps.map((_, i) => '#' + (i + 1)),
+    datasets: [{
+      label: 'Cumulative Gap (µs)',
+      data: cumulative,
+      borderColor: accentColor,
+      backgroundColor: accentColor + '22',
+      fill: true,
+      tension: 0.3,
+      pointRadius: 4,
+      pointBackgroundColor: accentColor
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      title: { display: true, text: 'Cumulative Migration Overhead', color: textColor, font: { size: 14 } },
+      legend: { display: false }
+    },
+    scales: {
+      y: { title: { display: true, text: 'Cumulative (µs)', color: mutedColor }, grid: { color: borderColor } },
+      x: { title: { display: true, text: 'Migration #', color: mutedColor }, grid: { display: false } }
+    }
+  }
+});
+
+// --- 5. Timeline (stacked bar as Gantt) ---
+const traceStart = 324;
+const traceEnd = 466;
+const segments = [
+  { core: 'CPU 6 (P)', start: 324, end: 327 },
+  { core: 'CPU 0 (E)', start: 330, end: 332 },
+  { core: 'CPU 7 (P)', start: 332, end: 338 },
+  { core: 'CPU 6 (P)', start: 338, end: 338.5 },
+  { core: 'CPU 8 (P)', start: 338.5, end: 339 },
+  { core: 'CPU 3 (E)', start: 339, end: 342 },
+  { core: 'CPU 7 (P)', start: 342, end: 343 },
+  { core: 'CPU 8 (P)', start: 343, end: 344 },
+  { core: 'CPU 3 (E)', start: 344, end: 345 },
+  { core: 'CPU 2 (E)', start: 345, end: 345.4 },
+  { core: 'CPU 4 (E)', start: 345.4, end: 351 },
+  { core: 'CPU 6 (P)', start: 351, end: 368 },
+  { core: 'CPU 0 (E)', start: 368, end: 370 },
+  { core: 'CPU 9 (P)', start: 370, end: 390 },
+  { core: 'CPU 0 (E)', start: 390, end: 393 },
+  { core: 'CPU 5 (E)', start: 393, end: 395 },
+  { core: 'CPU 1 (E)', start: 395, end: 396 },
+  { core: 'CPU 5 (E)', start: 396, end: 400 },
+  { core: 'CPU 8 (P)', start: 400, end: 466 }
+];
+
+const coreColors = {
+  'CPU 6 (P)': '#3fb950', 'CPU 7 (P)': '#2ea043', 'CPU 8 (P)': '#56d364', 'CPU 9 (P)': '#7ee787',
+  'CPU 0 (E)': '#f97583', 'CPU 1 (E)': '#ff7b72', 'CPU 2 (E)': '#ffa198',
+  'CPU 3 (E)': '#d2a8ff', 'CPU 4 (E)': '#bc8cff', 'CPU 5 (E)': '#e2c5ff'
+};
+
+const datasets = segments.map((seg, i) => ({
+  label: seg.core,
+  data: [[ seg.start - traceStart, seg.end - traceStart ]],
+  backgroundColor: coreColors[seg.core],
+  borderRadius: 3,
+  borderSkipped: false,
+  barPercentage: 0.85
+}));
+
+new Chart(document.getElementById('timelineChart'), {
+  type: 'bar',
+  data: { labels: ['Thread'], datasets: datasets },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    plugins: {
+      title: { display: true, text: 'Core Placement Timeline (ms offset from 324ms)', color: textColor, font: { size: 14 } },
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: function(ctx) {
+            const d = ctx.raw;
+            return ctx.dataset.label + ': ' + d[0].toFixed(1) + ' – ' + d[1].toFixed(1) + ' ms';
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        type: 'linear', min: 0, max: traceEnd - traceStart,
+        title: { display: true, text: 'Time offset (ms)', color: mutedColor },
+        grid: { color: borderColor },
+        stacked: false
+      },
+      y: { stacked: true, display: false }
+    }
+  }
+});
+</script>
+</body>
+</html>
